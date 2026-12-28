@@ -56,12 +56,12 @@ export class Client {
     return this.app.inject({ method, url: `/v1/profiles/${this.id}${path}`, headers: { authorization: `Bearer ${token}` }, ...(payload && { payload }) });
   }
 
-  async see() {
-    return (await this.call("GET", "")).json();
+  async see(token = this.token) {
+    return (await this.call("GET", "", undefined, token)).json();
   }
 
   async confirm(changes: object = {}, hidden = "돈 문제", token = this.ownerToken) {
-    const { revision, nickname, looking_for, facts, musts, lines } = await this.see();
+    const { revision, nickname, looking_for, facts, musts, lines } = await this.see(this.ownerToken);
     const decided = lines.map(({ text }: { text: string }) => ({ text, visibility: text.includes(hidden) ? "private" : "public" }));
     return this.call("POST", "/confirm", { revision, adult: true, nickname, looking_for, facts, musts, lines: decided, ...changes }, token);
   }

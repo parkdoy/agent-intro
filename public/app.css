@@ -90,6 +90,7 @@ button[disabled] { opacity: .55; cursor: wait; }
 .people { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 32px; }
 .people li { display: grid; gap: 8px; align-content: start; justify-items: start; }
 .code { font: 700 30px/1.2 ui-monospace, Consolas, monospace; letter-spacing: .04em; user-select: all; }
+.address { font: 600 17px/1.5 ui-monospace, Consolas, monospace; padding: 10px 14px; background: var(--mine); min-width: 0; user-select: all; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
 
 /* Where a point comes from: my line on my side, theirs on theirs. */

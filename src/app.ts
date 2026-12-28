@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { z, ZodError } from "zod";
 import { HttpError } from "./errors.js";
+import { registerGuide, registerMcp } from "./mcp.js";
 import { Service, type ServiceOptions } from "./service.js";
 import { visitorOf } from "./usage.js";
 import { registerPages } from "./web.js";
@@ -40,6 +41,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
   });
   app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: { code: "not_found", message: "No such address." } }));
   registerPages(app);
+  registerMcp(app, service, options.publicUrl, options.addressHeader);
+  registerGuide(app, options.publicUrl);
 
   const open = (request: FastifyRequest) => service.access((request.params as Params).id, request.headers.authorization);
 
@@ -47,12 +50,18 @@ export function buildApp(options: AppOptions): FastifyInstance {
   app.get("/v1/samples", async (request) => service.samples(SampleQuery.parse(request.query).locale));
 
   app.post("/v1/profiles", async (request, reply) => reply.code(201).send(service.createProfile(request.body, visitorOf(request.headers, options.addressHeader))));
-  app.get("/v1/profiles/:id", async (request) => service.describe(open(request).row));
+  app.get("/v1/profiles/:id", async (request) => {
+    const { row, scope } = open(request);
+    return service.describe(row, scope);
+  });
   app.delete("/v1/profiles/:id", async (request, reply) => {
     service.deleteProfile(open(request).row.id);
     return reply.code(204).send();
   });
-  app.post("/v1/profiles/:id/lines", async (request) => service.suggestLines(open(request).row, request.body));
+  app.post("/v1/profiles/:id/lines", async (request) => {
+    const { row, scope } = open(request);
+    return service.suggestLines(row, scope, request.body);
+  });
   app.post("/v1/profiles/:id/confirm", async (request) => {
     const { row, scope } = open(request);
     return service.confirm(row, scope, request.body);

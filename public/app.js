@@ -195,12 +195,11 @@ const pick = (name, type, options, isOn, change, label) => options.map(([value, 
   h("label", {}, h("input", { type, name, value, id: `${name}-${value}`, checked: isOn(value), onchange: (event) => change(value, event.target.checked), "aria-label": label && `${text}, ${label}` }), h("span", {}, text)));
 const goals = (name, value, change) => h("fieldset", {}, h("legend", {}, t().start.looking_for), h("div", { class: "choices" }, pick(name, "radio", Object.entries(t().looking_for), (key) => key === value, change)));
 
-async function copy(text) {
+async function copy(text, event) {
   try {
     await navigator.clipboard.writeText(text);
     say(t().copied);
-    notice = t().copied;
-    render();
+    event.target.textContent = t().copied;
   } catch { /* The text is on the screen and can be selected. */ }
 }
 
@@ -242,6 +241,9 @@ function landing() {
         h("div", { class: "strip" }, h("p", {}, line), sides(`demo-${key}`, index + 1, demo[key], (value) => { demo[key] = value; })))),
     ),
     h("section", { class: "group" }, h("h2", {}, text.how), h("ol", { class: "steps" }, Object.values(text.steps).map((step) => h("li", {}, h("span", {}, step)))), h("p", { class: "note" }, text.notice)),
+    h("section", { class: "group" }, h("h2", {}, text.agent), h("p", { class: "read" }, text.agent_body),
+      h("div", { class: "row" }, h("code", { class: "address" }, `${location.origin}/mcp`), button(t().copy, (event) => copy(`${location.origin}/mcp`, event))),
+      h("p", {}, h("a", { href: "/llms.txt" }, text.agent_guide)), h("p", { class: "quiet" }, text.or)),
     h("section", { class: "group" }, h("h2", {}, t().start.title),
       problem(),
       h("form", { class: "read", onsubmit: create },
@@ -290,7 +292,7 @@ function profileScreen() {
   };
   return [
     h("section", { class: "stack" }, heading(text.title), h("p", { class: "lead" }, text.intro), problem(),
-      fresh && h("div", { class: "note warn stack" }, h("h3", {}, t().address.title), h("p", {}, t().address.body), h("div", {}, button(t().address.copy, () => copy(location.href)))),
+      fresh && h("div", { class: "note warn stack" }, h("h3", {}, t().address.title), h("p", {}, t().address.body), h("div", {}, button(t().address.copy, (event) => copy(location.href, event)))),
       profile.confirmed && h("p", { class: "note" }, t().confirm.again)),
     h("form", { onsubmit: save },
       h("div", { class: "stack" }, board(edit.lines.map(strip)),
@@ -337,7 +339,7 @@ function peopleScreen() {
     left > 0 && [
       h("section", { class: "group two" },
         h("div", { class: "stack" }, h("h2", {}, text.invite), h("p", {}, text.invite_body),
-          invite ? h("div", { class: "note stack" }, h("p", { class: "code", "aria-label": text.code }, invite.code), h("p", { class: "small" }, fill(text.code_note, { date: moment(invite.expires_at) })), h("div", {}, button(t().copy, () => copy(invite.code))))
+          invite ? h("div", { class: "note stack" }, h("p", { class: "code", "aria-label": text.code }, invite.code), h("p", { class: "small" }, fill(text.code_note, { date: moment(invite.expires_at) })), h("div", {}, button(t().copy, (event) => copy(invite.code, event))))
             : h("div", {}, button(text.make, () => act(async () => { invite = await call("POST", "/invites"); })))),
         h("form", { onsubmit: (event) => { event.preventDefault(); open(async () => { const made = await call("POST", "/invites/accept", { code: typed.code }); typed.code = ""; return made; }); } },
           h("h2", {}, text.enter),

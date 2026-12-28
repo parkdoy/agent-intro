@@ -8,6 +8,7 @@ const ko = {
     how: "이렇게 진행돼요",
     steps: { a: "나를 소개하는 문장을 적고, 문장마다 보여 줄지 정해요.", b: "아는 사람에게 초대 코드를 보내거나 가상 인물을 골라요.", c: "두 에이전트가 세 번씩 이야기하고 이야깃거리를 정리해요.", d: "둘 다 대화해 보겠다고 하면 대화방이 열려요." },
     notice: "해커톤 출품용 데모예요. 모르는 사람을 연결해 주지 않고, 두 사람이 어울리는지 점수를 매기지도 않아요.",
+    agent: "내 에이전트에게 맡기기", agent_body: "아래 MCP 주소를 에이전트에 연결하고 소개를 등록해 달라고 하세요. 에이전트가 보내 준 링크에서 보여 줄 문장을 직접 고르면 돼요. 확인, 수락, 대화는 에이전트가 할 수 없어요.", agent_guide: "에이전트용 안내 (영어)", or: "에이전트가 없으면 아래에서 직접 적어도 돼요.",
   },
   start: {
     title: "내 소개 적기", nickname: "별명", nickname_hint: "실명은 적지 마세요.", looking_for: "원하는 관계",
@@ -86,6 +87,7 @@ const en = {
     how: "How it goes",
     steps: { a: "Write a few lines about yourself and decide who sees each one.", b: "Send an invite code to someone you know, or pick a made-up person.", c: "The two agents speak three times each and list things to talk about.", d: "If you both want to talk, a chat room opens." },
     notice: "This is a hackathon demo. It does not connect strangers, and it does not score how well two people suit each other.",
+    agent: "Let your agent do it", agent_body: "Connect your agent to the MCP address below and ask it to register you. Open the link it gives you and choose which lines to show. Your agent cannot confirm, accept or chat for you.", agent_guide: "Guide for agents", or: "No agent? Write it yourself below.",
   },
   start: {
     title: "Write about yourself", nickname: "Nickname", nickname_hint: "Do not use your real name.", looking_for: "Looking for",

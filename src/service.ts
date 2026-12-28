@@ -126,12 +126,12 @@ export class Service {
   }
 
   /** An agent may suggest more lines at any time. They stay drafts until the owner decides. */
-  suggestLines(row: ProfileRow, body: unknown) {
+  suggestLines(row: ProfileRow, scope: Scope, body: unknown) {
     const { lines } = LinesBody.parse(body);
     const all = [...this.profile(row).lines, ...lines.map((text) => ({ text, visibility: "draft" as const }))];
     if (all.length > MAX_LINES) throw new HttpError(409, "too_many_lines", `A profile can have ${MAX_LINES} lines.`);
     this.db.prepare("UPDATE profiles SET lines_json = ?, revision = revision + 1 WHERE id = ?").run(JSON.stringify(all), row.id);
-    return this.describe(this.row(row.id)!);
+    return this.describe(this.row(row.id)!, scope);
   }
 
   confirm(row: ProfileRow, scope: Scope, body: unknown) {
@@ -145,13 +145,16 @@ export class Service {
       .run(nickname, looking_for, JSON.stringify(facts), JSON.stringify(musts), JSON.stringify(lines), this.now(), row.id, revision);
     if (saved.changes !== 1) throw new HttpError(409, "profile_changed", "The profile changed after you opened it. Read it again.");
     this.erase();
-    return this.describe(this.row(row.id)!);
+    return this.describe(this.row(row.id)!, scope);
   }
 
-  describe(row: ProfileRow) {
+  /** The owner's screen says "only me" for a private line, so the agent is told only how many there are. */
+  describe(row: ProfileRow, scope: Scope) {
     const profile = this.profile(row);
     return {
       ...profile,
+      lines: scope === "owner" ? profile.lines : profile.lines.filter((line) => line.visibility !== "private"),
+      private_lines: profile.lines.filter((line) => line.visibility === "private").length,
       /** Exactly what another person would be shown now. */
       shown_to_others: profile.confirmed ? disclose(profile) : null,
       introductions_left: LIMITS.introductions - row.introduction_seq,
