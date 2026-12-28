@@ -3,6 +3,7 @@ import { z, ZodError } from "zod";
 import { HttpError } from "./errors.js";
 import { Service, type ServiceOptions } from "./service.js";
 import { visitorOf } from "./usage.js";
+import { registerPages } from "./web.js";
 
 export interface AppOptions extends ServiceOptions {
   logger?: boolean;
@@ -38,7 +39,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     return reply.code(500).send({ error: { code: "internal_error", message: "Something went wrong." } });
   });
   app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: { code: "not_found", message: "No such address." } }));
-  app.addHook("onSend", async (_request, reply) => void reply.header("cache-control", "no-store"));
+  registerPages(app);
 
   const open = (request: FastifyRequest) => service.access((request.params as Params).id, request.headers.authorization);
 

@@ -154,6 +154,7 @@ export class Service {
       ...profile,
       /** Exactly what another person would be shown now. */
       shown_to_others: profile.confirmed ? disclose(profile) : null,
+      introductions_left: LIMITS.introductions - row.introduction_seq,
       introductions: this.introductionRows(row.id).filter((item) => !this.hidden(row, item)).map((item) => this.describeIntroduction(row, item)),
       expires_at: iso(row.expires_at),
     };
@@ -453,9 +454,11 @@ export class Service {
     return {
       id: item.id,
       sample: item.sample_id !== null,
+      sample_id: item.sample_id,
       state: item.state,
       error: item.error,
       outcome,
+      was_open: item.opened_at !== null,
       my_answer: item[`${me}_answer`],
       decide_by: item.decide_by === null ? null : iso(item.decide_by),
       /** Topics that matter to me and that the other person left blank. */
