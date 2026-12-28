@@ -107,6 +107,8 @@ async function act(work) {
   document.querySelectorAll("button").forEach((button) => { button.disabled = true; });
   say(t().working);
   const before = view;
+  const isOpen = () => current()?.outcome === "open";
+  const wasOpen = isOpen();
   try {
     await work();
     if (access) await refresh();
@@ -120,7 +122,8 @@ async function act(work) {
   say("");
   render();
   if (error) document.getElementById("problem")?.focus();
-  else if (view !== before) toTop();
+  // A new chat room and the note after deleting are above the button that was pressed.
+  else if (view !== before || !access || (!wasOpen && isOpen())) toTop();
   watch();
 }
 
