@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { isIPv6 } from "node:net";
 import type { DatabaseSync } from "node:sqlite";
 import { HttpError } from "./errors.js";
+import { type Model, ModelError, type ModelRequest } from "./model.js";
 
 /** A day in UTC. All daily limits start again at 00:00 UTC. */
 const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10);
@@ -10,9 +11,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface UsageLimits {
   profilesPerVisitor: number;
   profilesPerDay: number;
+  modelTokensPerDay: number;
 }
 
-export const DEFAULT_LIMITS: UsageLimits = { profilesPerVisitor: 2, profilesPerDay: 25 };
+export const DEFAULT_LIMITS: UsageLimits = { profilesPerVisitor: 2, profilesPerDay: 25, modelTokensPerDay: 1_500_000 };
+
+/** Counted when a reply does not say how many tokens it used. */
+const UNKNOWN_TOKENS = 10_000;
 
 /** null is the operator, who can only come in through a signed-in tunnel. */
 export type Visitor = { address: string } | null;
@@ -73,5 +78,28 @@ export class Usage {
   private salt(day: string): Buffer {
     this.db.prepare("INSERT OR IGNORE INTO day_salt (day, value) VALUES (?, ?)").run(day, randomBytes(32).toString("hex"));
     return Buffer.from((this.db.prepare("SELECT value FROM day_salt WHERE day = ?").get(day) as { value: string }).value, "hex");
+  }
+
+  private add(name: string, amount: number): void {
+    this.db.prepare("INSERT INTO daily_numbers (day, name, value) VALUES (?, ?, ?) ON CONFLICT (day, name) DO UPDATE SET value = value + excluded.value").run(dayOf(this.now()), name, amount);
+  }
+
+  private today(name: string): number {
+    return (this.db.prepare("SELECT value FROM daily_numbers WHERE day = ? AND name = ?").get(dayOf(this.now()), name) as { value: number } | undefined)?.value ?? 0;
+  }
+
+  /** Stops calling the model for the day once the token budget is used. */
+  budgeted(model: Model): Model {
+    return {
+      json: async <T>(request: ModelRequest<T>): Promise<T> => {
+        if (this.today("model_tokens") >= this.limits.modelTokensPerDay) throw new ModelError("model_daily_limit", false);
+        let used: number | null = null;
+        try {
+          return await model.json({ ...request, onUsage: (tokens) => { used = tokens; } });
+        } finally {
+          if (!request.signal.aborted) this.add("model_tokens", used ?? UNKNOWN_TOKENS);
+        }
+      },
+    };
   }
 }

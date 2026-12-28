@@ -2,12 +2,17 @@ import { z } from "zod";
 
 const CONTACT = /[^\s@]+@[^\s@]+\.[^\s@]+|https?:\/\/|www\.|\d(?:[\s.()-]*\d){7,}/i;
 
+export const hasContact = (value: string) => CONTACT.test(value);
+
+/** Removes invisible characters and line breaks. */
+export const clean = (value: string) => value.normalize("NFC").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/g, " ").trim();
+
 /** One line of plain text. The contact check catches slips; it cannot catch everything. */
 const text = (max: number) =>
   z
     .string()
-    .transform((value) => value.normalize("NFC").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/g, " ").trim())
-    .pipe(z.string().min(1).max(max).refine((value) => !CONTACT.test(value), "contact details are not allowed"));
+    .transform(clean)
+    .pipe(z.string().min(1).max(max).refine((value) => !hasContact(value), "contact details are not allowed"));
 
 export const LookingFor = z.enum(["friends_first", "dating", "long_term"]);
 

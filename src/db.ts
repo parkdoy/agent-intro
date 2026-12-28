@@ -31,9 +31,29 @@ CREATE TABLE IF NOT EXISTS introductions (
   sample_id TEXT,
   first_shared_json TEXT NOT NULL,
   second_shared_json TEXT NOT NULL,
+  -- talking, ready, failed or not_possible
+  state TEXT NOT NULL,
+  comparison_json TEXT NOT NULL,
+  locale TEXT NOT NULL,
+  turns_json TEXT NOT NULL DEFAULT '[]',
+  summaries_json TEXT NOT NULL DEFAULT '{}',
+  error TEXT,
+  restarts INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   CHECK ((second_id IS NULL) <> (sample_id IS NULL))
 ) STRICT;
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY,
+  introduction_id TEXT NOT NULL REFERENCES introductions(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  ref_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  not_before INTEGER NOT NULL DEFAULT 0,
+  error TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS daily_numbers (day TEXT NOT NULL, name TEXT NOT NULL, value INTEGER NOT NULL, PRIMARY KEY (day, name)) STRICT;
+CREATE INDEX IF NOT EXISTS jobs_state ON jobs(state, id);
 CREATE TABLE IF NOT EXISTS allowance (key TEXT PRIMARY KEY, day TEXT NOT NULL, count INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS day_salt (day TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE INDEX IF NOT EXISTS invites_profile ON invites(profile_id);
@@ -73,5 +93,12 @@ export interface IntroductionRow {
   sample_id: string | null;
   first_shared_json: string;
   second_shared_json: string;
+  state: "talking" | "ready" | "failed" | "not_possible";
+  comparison_json: string;
+  locale: "ko" | "en";
+  turns_json: string;
+  summaries_json: string;
+  error: string | null;
+  restarts: number;
   created_at: number;
 }

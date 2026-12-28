@@ -34,6 +34,7 @@ test("private lines, conditions and ids appear in nothing the other person can r
   const accepted = await accept(b, code.toLowerCase().replaceAll("-", " "));
   expect(accepted.statusCode).toBe(201);
   const { id } = accepted.json();
+  await b.settled(id);
   const replies = [
     accepted, await b.call("GET", ""), await b.call("GET", `/introductions/${id}`), await b.call("GET", "", undefined, b.ownerToken),
     await accept(b, code), await b.call("POST", "/invites"), await app.inject({ url: "/v1/samples" }),

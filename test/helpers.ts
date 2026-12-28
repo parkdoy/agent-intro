@@ -3,10 +3,32 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { type AppOptions, buildApp } from "../src/app.js";
+import { type Model, ModelError, type ModelRequest } from "../src/model.js";
 
 export const tempDir = () => mkdtempSync(join(tmpdir(), "agent-intro-test-"));
 
-export const start = (options: Partial<AppOptions> = {}) => buildApp({ dataDir: tempDir(), publicUrl: "https://example.test", ...options });
+export const input = (request: ModelRequest<unknown>) => JSON.parse(request.content[0]!.text);
+
+/** A stand-in for the model. */
+export class FakeModel implements Model {
+  calls: ModelRequest<unknown>[] = [];
+  say: (request: ModelRequest<unknown>) => unknown = (request) => ({ say: `${input(request).nickname} 이야기 ${input(request).chat.length}`, lines_used: [1] });
+  summary: (request: ModelRequest<unknown>) => unknown = () => ({
+    in_common: [{ text: "둘 다 물을 좋아해요.", first_lines: [1], second_lines: [1] }], may_differ: [],
+    openers_for_first: ["첫째가 물을 질문", "질문 2"], openers_for_second: ["둘째가 물을 질문", "질문 2"],
+  });
+
+  async json<T>(request: ModelRequest<T>): Promise<T> {
+    this.calls.push(request as ModelRequest<unknown>);
+    const parsed = request.schema.safeParse(await (request.name === "say" ? this.say : this.summary)(request as ModelRequest<unknown>));
+    if (!parsed.success) throw new ModelError("model_bad_output", true);
+    request.onUsage?.(100);
+    return parsed.data;
+  }
+}
+
+export const start = (options: Partial<AppOptions> = {}) =>
+  buildApp({ dataDir: tempDir(), publicUrl: "https://example.test", model: new FakeModel(), queue: { retryDelayMs: 1 }, ...options });
 
 export const draft = {
   nickname: "바다", looking_for: "dating", facts: { smoking: "no" }, musts: { smoking: ["no"] },
@@ -41,6 +63,16 @@ export class Client {
     const { revision, nickname, looking_for, facts, musts, lines } = await this.see();
     const decided = lines.map(({ text }: { text: string }) => ({ text, visibility: text.includes(hidden) ? "private" : "public" }));
     return this.call("POST", "/confirm", { revision, adult: true, nickname, looking_for, facts, musts, lines: decided, ...changes }, token);
+  }
+
+  /** The introduction once the agents have stopped talking. */
+  async settled(id: string) {
+    for (let i = 0; i < 400; i++) {
+      const body = (await this.call("GET", `/introductions/${id}`)).json();
+      if (body.state !== "talking") return body;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error("still talking");
   }
 
   async invite(): Promise<string> {

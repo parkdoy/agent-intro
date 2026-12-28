@@ -60,9 +60,11 @@ export function buildApp(options: AppOptions): FastifyInstance {
   app.post("/v1/profiles/:id/introductions", async (request, reply) => reply.code(201).send(service.meetSample(open(request).row, request.body)));
   app.get("/v1/profiles/:id/introductions/:item", async (request) => service.getIntroduction(open(request).row, (request.params as Params).item));
 
+  app.post("/v1/profiles/:id/introductions/:item/restart", async (request, reply) => reply.code(202).send(service.restart(open(request).row, (request.params as Params).item)));
+
   let purge: NodeJS.Timeout | undefined;
   app.addHook("onReady", async () => {
-    service.purgeExpired();
+    service.start();
     purge = setInterval(() => {
       try {
         service.purgeExpired();
