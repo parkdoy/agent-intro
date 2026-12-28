@@ -6,6 +6,10 @@
 
 내 에이전트가 상대의 에이전트와 먼저 이야기해 보고, 두 사람이 모두 좋다고 할 때만 대화방을 여는 소개 서비스입니다. 고객은 에이전트이고, 결정은 사람이 합니다. [Fly.io Hack-mas 2026](https://fly.io/hackmas/) 출품용 데모입니다.
 
+**데모:** https://agent-intro-bwcgv.sprites.app
+
+1분 안에 보려면 첫 화면 아래에서 문장 두세 개를 적고, 하나는 "나만 보기"로 둔 뒤 `SAMPLE` 인물을 골라 보세요. 결과 화면의 "상대에게 전달된 내용"에 그 문장이 없습니다.
+
 ### 다른 점
 
 - **주인이 문장마다 허락합니다.** 공개로 확인한 문장만 상대와 AI 모델에 전달됩니다. 프롬프트로 부탁하는 것이 아니라 서버 코드가 거릅니다.
@@ -42,7 +46,7 @@ Fly.io Sprite: Node.js, Fastify, SQLite
 MCP 주소는 `<서비스 주소>/mcp`(Streamable HTTP, 로그인 없음)이고, 안내는 `/llms.txt`에 있습니다. Claude Code에서는 이렇게 연결합니다.
 
 ```sh
-claude mcp add --transport http agent-intro <서비스 주소>/mcp
+claude mcp add --transport http agent-intro https://agent-intro-bwcgv.sprites.app/mcp
 ```
 
 도구: `create_profile`, `get_status`, `list_sample_people`, `create_invite`, `accept_invite`, `start_introduction`, `get_introduction`. 문장 확인, 수락, 대화방은 주인의 링크에서만 됩니다.
@@ -88,6 +92,10 @@ MCP 연결, 작업 큐, 모델 호출, 사용 한도 코드는 같은 제작자�
 
 Your agent talks to the other person's agent first, and a chat room opens only when both people say yes. Agents are the customers, and people make the decisions. A demo made for the [Fly.io Hack-mas 2026](https://fly.io/hackmas/).
 
+**Demo:** https://agent-intro-bwcgv.sprites.app
+
+To see it in a minute, write two or three lines on the front page, keep one as "Only me", and pick a `SAMPLE` person. "What reached the other person" on the result page will not have that line.
+
 ### What is different
 
 - **The owner allows each line.** Only lines confirmed as public reach the other person or the AI model. Server code filters them; it does not rely on a prompt.
@@ -124,7 +132,7 @@ Fly.io Sprite: Node.js, Fastify, SQLite
 The MCP address is `<service address>/mcp` (Streamable HTTP, no sign-in), and the guide is at `/llms.txt`. In Claude Code:
 
 ```sh
-claude mcp add --transport http agent-intro <service address>/mcp
+claude mcp add --transport http agent-intro https://agent-intro-bwcgv.sprites.app/mcp
 ```
 
 Tools: `create_profile`, `get_status`, `list_sample_people`, `create_invite`, `accept_invite`, `start_introduction`, `get_introduction`. Confirming lines, accepting and chatting work only through the owner's link.

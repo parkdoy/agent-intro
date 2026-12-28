@@ -4,7 +4,7 @@
 
 ## 시작 전에 직접 할 일
 
-- [ ] Sprites 대시보드의 OpenAI 커넥터 Access Configuration에서 이름이 `agent-intro`로 시작하는 Sprite를 허용 (지금은 `reelproof`만 허용됨). 2단계 전까지 하면 됩니다.
+- [x] Sprites 대시보드의 OpenAI 커넥터 Access Configuration에서 이름이 `agent-intro`로 시작하는 Sprite를 허용
 - [ ] 비공개 GitHub 저장소 준비 (6단계 전까지)
 
 ## 1단계. 뼈대와 등록
