@@ -14,7 +14,7 @@ export interface UsageLimits {
   modelTokensPerDay: number;
 }
 
-export const DEFAULT_LIMITS: UsageLimits = { profilesPerVisitor: 2, profilesPerDay: 25, modelTokensPerDay: 1_500_000 };
+export const DEFAULT_LIMITS: UsageLimits = { profilesPerVisitor: 2, profilesPerDay: 100, modelTokensPerDay: 1_500_000 };
 
 /** Counted when a reply does not say how many tokens it used. */
 const UNKNOWN_TOKENS = 10_000;

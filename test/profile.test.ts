@@ -90,7 +90,7 @@ test("deleting and expiry leave nothing behind, on disk as well", async () => {
   expect(everything()).not.toContain("돈 문제");
 });
 
-test("two profiles a day per visitor and 25 in all; a refused draft uses nothing up", async () => {
+test("two profiles a day per visitor and 100 in all; a refused draft uses nothing up", async () => {
   await app.close();
   app = start({ now: () => now, addressHeader: "x-test-ip" });
   const create = (address: string, body: object = {}) => app.inject({ method: "POST", url: "/v1/profiles", payload: { ...draft, ...body }, headers: { "x-sprite-id": "s", "x-test-ip": address } });
@@ -98,7 +98,7 @@ test("two profiles a day per visitor and 25 in all; a refused draft uses nothing
   for (let i = 0; i < 2; i++) expect((await create("192.0.2.1")).statusCode).toBe(201);
   const refused = await create("192.0.2.1");
   expect([refused.json().error.code, refused.headers["retry-after"]]).toEqual(["visitor_limit", String(12 * 60 * 60)]);
-  for (let i = 0; i < 23; i++) expect((await create(`198.51.100.${i}`)).statusCode).toBe(201);
+  for (let i = 0; i < 98; i++) expect((await create(`198.51.100.${i}`)).statusCode).toBe(201);
   expect((await create("203.0.113.1")).json().error.code).toBe("daily_limit");
   now += day / 2;
   expect((await create("192.0.2.1")).statusCode).toBe(201);

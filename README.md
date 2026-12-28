@@ -83,7 +83,7 @@ Sprite에는 [scripts/setup-sprite.sh](scripts/setup-sprite.sh)로 설치합니�
 - 조건이 맞지 않으면 이유는 숨기지만, 맞지 않았다는 사실은 양쪽이 압니다.
 - AI가 정리한 내용은 틀리거나 억지스러울 수 있습니다. 가상 자료로만 시험했습니다.
 - 차단한 사람이 새로 등록하고 새 초대 코드를 받으면 다시 이어질 수 있습니다.
-- 자료는 7일 뒤 지워집니다. 한 접속 주소에서 하루 2명, 전체 하루 25명까지 등록할 수 있습니다.
+- 자료는 7일 뒤 지워집니다. 한 접속 주소에서 하루 2명, 전체 하루 100명까지 등록할 수 있습니다.
 - 대화방 글은 암호화해 저장하지 않으므로 운영자는 기술적으로 볼 수 있습니다.
 
 MCP 연결, 작업 큐, 모델 호출, 사용 한도 코드는 같은 제작자의 이전 프로젝트 ReelProof에서 가져와 고쳤습니다.
@@ -169,7 +169,7 @@ Model calls work only inside a Sprite with an OpenAI connector. Elsewhere you ca
 - If conditions clash, the reason is hidden, but both people learn that they clashed.
 - What the AI writes can be wrong or far-fetched. It has only been tested with made-up data.
 - A blocked person could register again and be introduced with a new invite code.
-- Everything is deleted after 7 days. One network address can register 2 people a day, and everyone together 25.
+- Everything is deleted after 7 days. One network address can register 2 people a day, and everyone together 100.
 - Chat rooms are stored without encryption, so the operator could technically read them.
 
 The MCP connection, job queue, model calls and usage limits were adapted from ReelProof, an earlier project by the same maker.

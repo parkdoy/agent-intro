@@ -200,7 +200,7 @@ const llms = (publicUrl: string) => `# AgentIntro
 
 ## Limits
 
-- One visitor can register 2 people a day, and everyone together 25. Limits start again at 00:00 UTC.
+- One visitor can register 2 people a day, and everyone together 100. Limits start again at 00:00 UTC.
 - 12 lines of 200 characters, 3 introductions and 10 invite codes for each profile.
 - Everything is deleted after 7 days, or at once from owner_url.
 - The nickname, public lines and the delegates' chat go to OpenAI. So does the chat room with a made-up person, but not one between two people.
