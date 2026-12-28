@@ -13,6 +13,8 @@ export interface AppOptions extends ServiceOptions {
 const PURGE_EVERY_MS = 60 * 60 * 1000;
 const SampleQuery = z.strictObject({ locale: z.enum(["ko", "en"]).default("ko") });
 
+const MessagesQuery = z.strictObject({ after: z.coerce.number().int().min(0).default(0) });
+
 type Params = { id: string; item: string };
 
 export function buildApp(options: AppOptions): FastifyInstance {
@@ -61,6 +63,31 @@ export function buildApp(options: AppOptions): FastifyInstance {
   app.get("/v1/profiles/:id/introductions/:item", async (request) => service.getIntroduction(open(request).row, (request.params as Params).item));
 
   app.post("/v1/profiles/:id/introductions/:item/restart", async (request, reply) => reply.code(202).send(service.restart(open(request).row, (request.params as Params).item)));
+
+  // For the owner only, through their own link.
+  const room = "/v1/profiles/:id/introductions/:item";
+  const item = (request: FastifyRequest) => (request.params as Params).item;
+  app.post(`${room}/answer`, async (request) => {
+    const { row, scope } = open(request);
+    return service.answer(row, scope, item(request), request.body);
+  });
+  app.get(`${room}/messages`, async (request) => {
+    const { row, scope } = open(request);
+    return service.messages(row, scope, item(request), MessagesQuery.parse(request.query).after);
+  });
+  app.post(`${room}/messages`, async (request, reply) => {
+    const { row, scope } = open(request);
+    return reply.code(201).send(service.sendMessage(row, scope, item(request), request.body));
+  });
+  app.post(`${room}/leave`, async (request) => {
+    const { row, scope } = open(request);
+    return service.leave(row, scope, item(request));
+  });
+  app.post(`${room}/block`, async (request, reply) => {
+    const { row, scope } = open(request);
+    service.block(row, scope, item(request));
+    return reply.code(204).send();
+  });
 
   let purge: NodeJS.Timeout | undefined;
   app.addHook("onReady", async () => {

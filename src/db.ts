@@ -39,8 +39,24 @@ CREATE TABLE IF NOT EXISTS introductions (
   summaries_json TEXT NOT NULL DEFAULT '{}',
   error TEXT,
   restarts INTEGER NOT NULL DEFAULT 0,
+  first_answer TEXT,
+  second_answer TEXT,
+  decide_by INTEGER,
+  opened_at INTEGER,
+  ended_at INTEGER,
+  -- A person who blocked the other one does not see the introduction any more.
+  first_hidden INTEGER NOT NULL DEFAULT 0,
+  second_hidden INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   CHECK ((second_id IS NULL) <> (sample_id IS NULL))
+) STRICT;
+CREATE TABLE IF NOT EXISTS messages (
+  introduction_id TEXT NOT NULL REFERENCES introductions(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL,
+  by TEXT NOT NULL,
+  text TEXT NOT NULL,
+  sent_at INTEGER NOT NULL,
+  PRIMARY KEY (introduction_id, number)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS jobs (
   id INTEGER PRIMARY KEY,
@@ -100,5 +116,19 @@ export interface IntroductionRow {
   summaries_json: string;
   error: string | null;
   restarts: number;
+  first_answer: "yes" | "no" | null;
+  second_answer: "yes" | "no" | null;
+  decide_by: number | null;
+  opened_at: number | null;
+  ended_at: number | null;
+  first_hidden: number;
+  second_hidden: number;
   created_at: number;
+}
+
+export interface MessageRow {
+  number: number;
+  by: "first" | "second";
+  text: string;
+  sent_at: number;
 }

@@ -17,10 +17,11 @@ export class FakeModel implements Model {
     in_common: [{ text: "둘 다 물을 좋아해요.", first_lines: [1], second_lines: [1] }], may_differ: [],
     openers_for_first: ["첫째가 물을 질문", "질문 2"], openers_for_second: ["둘째가 물을 질문", "질문 2"],
   });
+  reply: (request: ModelRequest<unknown>) => unknown = (request) => ({ reply: `답장 ${input(request).messages.at(-1).text}` });
 
   async json<T>(request: ModelRequest<T>): Promise<T> {
     this.calls.push(request as ModelRequest<unknown>);
-    const parsed = request.schema.safeParse(await (request.name === "say" ? this.say : this.summary)(request as ModelRequest<unknown>));
+    const parsed = request.schema.safeParse(await { say: this.say, summary: this.summary, reply: this.reply }[request.name as "say"](request as ModelRequest<unknown>));
     if (!parsed.success) throw new ModelError("model_bad_output", true);
     request.onUsage?.(100);
     return parsed.data;
@@ -63,6 +64,11 @@ export class Client {
     const { revision, nickname, looking_for, facts, musts, lines } = await this.see();
     const decided = lines.map(({ text }: { text: string }) => ({ text, visibility: text.includes(hidden) ? "private" : "public" }));
     return this.call("POST", "/confirm", { revision, adult: true, nickname, looking_for, facts, musts, lines: decided, ...changes }, token);
+  }
+
+  /** What only the owner can do. */
+  own(method: "GET" | "POST", path: string, payload?: object) {
+    return this.call(method, path, payload, this.ownerToken);
   }
 
   /** The introduction once the agents have stopped talking. */

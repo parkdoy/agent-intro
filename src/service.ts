@@ -3,26 +3,29 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { type IntroductionRow, openDb, type ProfileRow } from "./db.js";
+import { type IntroductionRow, type MessageRow, openDb, type ProfileRow } from "./db.js";
 import { disclose, type Disclosed } from "./disclosure.js";
-import { type Locale, type Side, speak, summarise, type Summary, type Turn, TURNS } from "./delegate.js";
+import { type Locale, replyAsSample, type Side, speak, summarise, type Summary, type Turn, TURNS } from "./delegate.js";
 import { HttpError } from "./errors.js";
 import { type Comparison, compare } from "./match.js";
 import type { Model } from "./model.js";
 import { Queue, type QueueOptions } from "./queue.js";
-import { Confirmation, Draft, LineText, MAX_LINES, type Profile } from "./profile.js";
+import { clean, Confirmation, Draft, LineText, MAX_LINES, type Profile } from "./profile.js";
 import { sampleProfile, samples } from "./samples.js";
 import { DEFAULT_LIMITS, Usage, type UsageLimits, type Visitor } from "./usage.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LIFETIME_MS = 7 * DAY_MS;
 const INVITE_MS = 3 * DAY_MS;
-const LIMITS = { invites: 10, introductions: 3, restarts: 2 };
+const DECIDE_MS = 2 * DAY_MS;
+const LIMITS = { invites: 10, introductions: 3, restarts: 2, messages: 200, messagesToSample: 20 };
 /** No letters or digits that are easily mixed up. */
 const CODE_LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
 
 const LinesBody = z.strictObject({ lines: z.array(LineText).min(1).max(MAX_LINES) });
 const CodeBody = z.strictObject({ code: z.string().max(40) });
+const AnswerBody = z.strictObject({ answer: z.enum(["yes", "no"]) });
+const MessageBody = z.strictObject({ text: z.string().max(2000).transform(clean).pipe(z.string().min(1).max(500)) });
 const SampleBody = z.strictObject({ sample_id: z.string().max(40) });
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -59,7 +62,11 @@ export class Service {
     this.model = this.usage.budgeted(options.model);
     this.queue = new Queue(
       this.db,
-      { talk: { run: (id, signal) => this.talk(id, signal), failed: (id, code) => this.talkFailed(id, code) } },
+      {
+        talk: { run: (id, signal) => this.talk(id, signal), failed: (id, code) => this.talkFailed(id, code) },
+        // The person sees that no answer came and can write again.
+        reply: { run: (id, signal) => this.replyInRoom(id, signal), failed: () => {} },
+      },
       options.queue,
     );
   }
@@ -147,7 +154,7 @@ export class Service {
       ...profile,
       /** Exactly what another person would be shown now. */
       shown_to_others: profile.confirmed ? disclose(profile) : null,
-      introductions: this.introductionRows(row.id).map((item) => this.describeIntroduction(row, item)),
+      introductions: this.introductionRows(row.id).filter((item) => !this.hidden(row, item)).map((item) => this.describeIntroduction(row, item)),
       expires_at: iso(row.expires_at),
     };
   }
@@ -235,9 +242,21 @@ export class Service {
   }
 
   getIntroduction(row: ProfileRow, id: string) {
+    return this.describeIntroduction(row, this.introduction(row, id));
+  }
+
+  private introduction(row: ProfileRow, id: string): IntroductionRow {
     const item = this.introductionRows(row.id).find((introduction) => introduction.id === id);
-    if (!item) throw new HttpError(404, "introduction_not_found", "No such introduction.");
-    return this.describeIntroduction(row, item);
+    if (!item || this.hidden(row, item)) throw new HttpError(404, "introduction_not_found", "No such introduction.");
+    return item;
+  }
+
+  private side(row: ProfileRow, item: IntroductionRow): Side {
+    return item.first_id === row.id ? "first" : "second";
+  }
+
+  private hidden(row: ProfileRow, item: IntroductionRow): boolean {
+    return item[`${this.side(row, item)}_hidden`] === 1;
   }
 
   private mustHaveTurn(row: ProfileRow): void {
@@ -262,8 +281,7 @@ export class Service {
 
   /** Starts a failed chat again from where it stopped. */
   restart(row: ProfileRow, id: string) {
-    const item = this.introductionRows(row.id).find((introduction) => introduction.id === id);
-    if (!item) throw new HttpError(404, "introduction_not_found", "No such introduction.");
+    const item = this.introduction(row, id);
     if (item.state !== "failed") throw new HttpError(409, "not_failed", "This chat has not failed.");
     if (item.restarts >= LIMITS.restarts) throw new HttpError(409, "too_many_restarts", `A chat can be started again ${LIMITS.restarts} times.`);
     this.db.prepare("UPDATE introductions SET state = 'talking', error = NULL, restarts = restarts + 1 WHERE id = ?").run(id);
@@ -291,7 +309,9 @@ export class Service {
       const readers = this.db.prepare("SELECT DISTINCT locale FROM profiles WHERE id = ? OR id = ?").all(item.first_id, item.second_id) as { locale: Locale }[];
       const missing = readers.find(({ locale }) => !summaries[locale]);
       if (!missing) {
-        this.db.prepare("UPDATE introductions SET state = 'ready' WHERE id = ?").run(id);
+        this.db.prepare("UPDATE introductions SET state = 'ready', decide_by = ? WHERE id = ?").run(this.now() + DECIDE_MS, id);
+        // A made-up person always says yes. The first person's screen does not say so before they decide.
+        if (item.sample_id) this.db.prepare("UPDATE introductions SET second_answer = 'yes' WHERE id = ?").run(id);
         return;
       }
       summaries[missing.locale] = await summarise(this.model, shared.first, shared.second, missing.locale, signal);
@@ -304,12 +324,130 @@ export class Service {
     this.db.prepare("UPDATE introductions SET state = 'failed', error = ? WHERE id = ?").run(code, id);
   }
 
+  // --- deciding and the chat room ---
+
+  /**
+   * What one person may know. Until the time is up, "deciding" can mean that the other person has
+   * not answered, has said yes or has said no. After that, a refusal and no answer look the same.
+   */
+  private outcome(me: Side, item: IntroductionRow): "deciding" | "open" | "closed" | null {
+    if (item.state !== "ready") return null;
+    if (item.opened_at !== null) return item.ended_at === null ? "open" : "closed";
+    return item[`${me}_answer`] === "no" || this.now() >= item.decide_by! ? "closed" : "deciding";
+  }
+
+  /** The room opens at the second yes. An answer can be changed until then. */
+  answer(row: ProfileRow, scope: Scope, id: string, body: unknown) {
+    this.ownerOnly(scope);
+    const { answer } = AnswerBody.parse(body);
+    const item = this.introduction(row, id);
+    if (item.state !== "ready") throw new HttpError(409, "not_ready", "The agents have not finished talking.");
+    if (item.opened_at !== null) throw new HttpError(409, "already_open", "The chat room has already been opened.");
+    if (this.now() >= item.decide_by!) throw new HttpError(409, "too_late", "The time to decide is over.");
+    this.db.prepare(`UPDATE introductions SET ${this.side(row, item)}_answer = ? WHERE id = ?`).run(answer, id);
+    this.db.prepare("UPDATE introductions SET opened_at = ? WHERE id = ? AND first_answer = 'yes' AND second_answer = 'yes'").run(this.now(), id);
+    return this.getIntroduction(row, id);
+  }
+
+  private room(row: ProfileRow, scope: Scope, id: string): IntroductionRow {
+    this.ownerOnly(scope);
+    const item = this.introduction(row, id);
+    if (this.outcome(this.side(row, item), item) !== "open") throw new HttpError(409, "room_not_open", "There is no open chat room.");
+    return item;
+  }
+
+  /** Only the two owners can read a room. Their agents cannot. */
+  messages(row: ProfileRow, scope: Scope, id: string, after: number) {
+    const item = this.room(row, scope, id);
+    const me = this.side(row, item);
+    const rows = this.db.prepare("SELECT * FROM messages WHERE introduction_id = ? AND number > ? ORDER BY number").all(id, after) as unknown as MessageRow[];
+    const last = this.db.prepare("SELECT by FROM messages WHERE introduction_id = ? ORDER BY number DESC LIMIT 1").get(id) as { by: Side } | undefined;
+    const unanswered = item.sample_id !== null && last?.by === "first";
+    return {
+      messages: rows.map(({ number, by, text, sent_at }) => ({ number, by: by === me ? "me" : "other", text, sent_at: iso(sent_at) })),
+      /** Only with a made-up person: is the AI still writing, or did it fail? */
+      ai_reply: unanswered ? (this.replying(id) ? "writing" : "failed") : null,
+    };
+  }
+
+  sendMessage(row: ProfileRow, scope: Scope, id: string, body: unknown) {
+    const item = this.room(row, scope, id);
+    const { text } = MessageBody.parse(body);
+    const me = this.side(row, item);
+    const limit = item.sample_id ? LIMITS.messagesToSample : LIMITS.messages;
+    const { sent } = this.db.prepare("SELECT count(*) AS sent FROM messages WHERE introduction_id = ? AND by = ?").get(id, me) as { sent: number };
+    if (sent >= limit) throw new HttpError(409, "too_many_messages", `You can send ${limit} messages in this room.`);
+    const number = this.addMessage(id, me, text);
+    if (item.sample_id && !this.replying(id)) this.queue.add(id, "reply", id);
+    return { number };
+  }
+
+  private addMessage(id: string, by: Side, text: string): number {
+    const { next } = this.db.prepare("SELECT coalesce(max(number), 0) + 1 AS next FROM messages WHERE introduction_id = ?").get(id) as { next: number };
+    this.db.prepare("INSERT INTO messages (introduction_id, number, by, text, sent_at) VALUES (?, ?, ?, ?, ?)").run(id, next, by, text, this.now());
+    return next;
+  }
+
+  private replying(id: string): boolean {
+    return this.db.prepare("SELECT 1 FROM jobs WHERE introduction_id = ? AND type = 'reply' AND state IN ('queued', 'running')").get(id) !== undefined;
+  }
+
+  private async replyInRoom(id: string, signal: AbortSignal): Promise<void> {
+    const read = () => {
+      const item = this.db.prepare("SELECT * FROM introductions WHERE id = ? AND opened_at IS NOT NULL AND ended_at IS NULL").get(id) as unknown as IntroductionRow | undefined;
+      const talk = this.db.prepare("SELECT * FROM (SELECT * FROM messages WHERE introduction_id = ? ORDER BY number DESC LIMIT 12) ORDER BY number").all(id) as unknown as MessageRow[];
+      return { item, talk, last: talk.at(-1) };
+    };
+    for (;;) {
+      const { item, talk, last } = read();
+      if (!item?.sample_id || last?.by !== "first") return;
+      const text = await replyAsSample(this.model, JSON.parse(item.second_shared_json) as Disclosed, talk, item.locale, signal);
+      if (signal.aborted) return;
+      const now = read();
+      if (!now.item) return;
+      // More was written in the meantime, so answer all of it at once.
+      if (now.last!.number !== last.number) continue;
+      this.addMessage(id, "second", text);
+      return;
+    }
+  }
+
+  /** Ends the room for both and erases what was written. */
+  leave(row: ProfileRow, scope: Scope, id: string) {
+    this.room(row, scope, id);
+    this.end(id);
+    return this.getIntroduction(row, id);
+  }
+
+  /** Works at any point. The other person sees the same as after a refusal, or after someone left. */
+  block(row: ProfileRow, scope: Scope, id: string): void {
+    this.ownerOnly(scope);
+    const item = this.introduction(row, id);
+    const me = this.side(row, item);
+    if (item.opened_at === null) this.db.prepare(`UPDATE introductions SET ${me}_answer = 'no' WHERE id = ?`).run(id);
+    else if (item.ended_at === null) this.end(id);
+    this.db.prepare(`UPDATE introductions SET ${me}_hidden = 1 WHERE id = ?`).run(id);
+    // The other person may hold another unused code.
+    this.db.prepare("DELETE FROM invites WHERE profile_id = ?").run(row.id);
+  }
+
+  private end(id: string): void {
+    this.db.prepare("UPDATE introductions SET ended_at = ? WHERE id = ?").run(this.now(), id);
+    this.db.prepare("DELETE FROM messages WHERE introduction_id = ?").run(id);
+    this.db.prepare("DELETE FROM jobs WHERE introduction_id = ? AND type = 'reply' AND state = 'queued'").run(id);
+    this.erase();
+  }
+
   /** Never includes the other person's profile id, conditions or which condition did not fit. */
   private describeIntroduction(row: ProfileRow, item: IntroductionRow) {
-    const first = item.first_id === row.id;
-    const me: Side = first ? "first" : "second";
+    const me = this.side(row, item);
+    const first = me === "first";
+    const outcome = this.outcome(me, item);
+    // Once it is over for good, only the nickname of the other person is left.
+    const over = outcome === "closed" && (item.opened_at !== null || this.now() >= item.decide_by!);
+    const other = JSON.parse(first ? item.second_shared_json : item.first_shared_json) as Disclosed;
     const comparison = JSON.parse(item.comparison_json) as Comparison;
-    const summary = item.state === "ready" ? (JSON.parse(item.summaries_json) as Partial<Record<Locale, Summary>>)[row.locale] : undefined;
+    const summary = item.state === "ready" && !over ? (JSON.parse(item.summaries_json) as Partial<Record<Locale, Summary>>)[row.locale] : undefined;
     const points = (list: Summary["in_common"]) =>
       list.map((point) => ({ text: point.text, my_lines: first ? point.first_lines : point.second_lines, other_lines: first ? point.second_lines : point.first_lines }));
     return {
@@ -317,11 +455,14 @@ export class Service {
       sample: item.sample_id !== null,
       state: item.state,
       error: item.error,
+      outcome,
+      my_answer: item[`${me}_answer`],
+      decide_by: item.decide_by === null ? null : iso(item.decide_by),
       /** Topics that matter to me and that the other person left blank. */
       ask_about: comparison.possible ? comparison[`${me}_should_ask`] : [],
-      chat: (JSON.parse(item.turns_json) as Turn[]).map((turn) => ({ by: turn.by === me ? "my_agent" : "other_agent", text: turn.text })),
+      chat: over ? [] : (JSON.parse(item.turns_json) as Turn[]).map((turn) => ({ by: turn.by === me ? "my_agent" : "other_agent", text: turn.text })),
       summary: summary ? { in_common: points(summary.in_common), may_differ: points(summary.may_differ), openers: summary.openers[me] } : null,
-      other: JSON.parse(first ? item.second_shared_json : item.first_shared_json) as Disclosed,
+      other: over ? { ...other, lines: [] } : other,
       shared_by_me: JSON.parse(first ? item.first_shared_json : item.second_shared_json) as Disclosed,
       created_at: iso(item.created_at),
     };

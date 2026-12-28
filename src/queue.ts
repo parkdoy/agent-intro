@@ -21,7 +21,8 @@ export interface QueueOptions {
 }
 
 const MAX_ATTEMPTS = 3;
-const CONCURRENCY = 2;
+/** Jobs mostly wait for the model, so several fit side by side. */
+const CONCURRENCY = 6;
 
 /** Jobs live in SQLite, so work cut off by a restart is picked up again or marked failed. */
 export class Queue {
@@ -58,8 +59,9 @@ export class Queue {
 
   private pump(): void {
     while (!this.stopper.signal.aborted && this.running < CONCURRENCY) {
+      // Someone in a chat room is waiting for a reply, so those go first.
       const job = this.db
-        .prepare("SELECT id, type, ref_id, attempts FROM jobs WHERE state = 'queued' AND not_before <= ? ORDER BY id LIMIT 1")
+        .prepare("SELECT id, type, ref_id, attempts FROM jobs WHERE state = 'queued' AND not_before <= ? ORDER BY type <> 'reply', id LIMIT 1")
         .get(Date.now()) as unknown as JobRow | undefined;
       if (!job) return;
       job.attempts += 1;
